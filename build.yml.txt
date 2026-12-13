@@ -1,0 +1,52 @@
+name: Build Halo firmware
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the files
+        uses: actions/checkout@v4
+
+      - name: Install Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Install ESP32 support and FastLED
+        run: |
+          arduino-cli config init --overwrite
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@2.0.17 || arduino-cli core install esp32:esp32
+          arduino-cli lib install "FastLED@3.9.4" || arduino-cli lib install FastLED
+
+      - name: Compile
+        run: |
+          arduino-cli compile --fqbn esp32:esp32:esp32 --export-binaries --output-dir build BuddhaHalo_Premium
+          ls -la build
+
+      - name: Make the single file to flash
+        run: |
+          mkdir -p out
+          if [ -f build/BuddhaHalo_Premium.ino.merged.bin ]; then
+            cp build/BuddhaHalo_Premium.ino.merged.bin out/HALO_FLASH_AT_0x0.bin
+          else
+            pip install esptool
+            esptool.py --chip esp32 merge_bin -o out/HALO_FLASH_AT_0x0.bin \
+              --flash_mode dio --flash_freq 40m --flash_size 4MB \
+              0x1000 build/BuddhaHalo_Premium.ino.bootloader.bin \
+              0x8000 build/BuddhaHalo_Premium.ino.partitions.bin \
+              0xe000 "$(find $HOME/.arduino15 -name boot_app0.bin | head -1)" \
+              0x10000 build/BuddhaHalo_Premium.ino.bin
+          fi
+          ls -la out
+
+      - name: Save the result
+        uses: actions/upload-artifact@v4
+        with:
+          name: HALO_FIRMWARE_BIN
+          path: out/HALO_FLASH_AT_0x0.bin
+          if-no-files-found: error
