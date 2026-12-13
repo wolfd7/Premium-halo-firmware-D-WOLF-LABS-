@@ -10,6 +10,7 @@
 #include "HaloCoverage.h"
 #include "animations.h"
 #include "webpage.h"
+#include "images.h"
 
 CRGB longLeds[LONG_LEDS];
 CRGB shortLeds[SHORT_LEDS];
@@ -270,6 +271,15 @@ void handleWifi() {
   wifiNewPass = p; wifiPending = true; wifiApplyMs = millis() + 1500;
   sendJson("{\"ok\":1}");
 }
+static void sendImg(const char *type, const uint8_t *d, size_t n) {
+  server.sendHeader("Cache-Control", "public, max-age=86400");
+  server.send_P(200, type, (PGM_P)d, n);
+}
+static const char MANIFEST[] PROGMEM =
+  "{\"name\":\"බෝසෙවන බුදුරැස් මාලාව\",\"short_name\":\"බුදුරැස්\",\"start_url\":\"/\",\"scope\":\"/\","
+  "\"display\":\"standalone\",\"orientation\":\"portrait\",\"background_color\":\"#f2e4d2\",\"theme_color\":\"#f2e4d2\","
+  "\"icons\":[{\"src\":\"/icon-192.png\",\"sizes\":\"192x192\",\"type\":\"image/png\",\"purpose\":\"any\"},"
+  "{\"src\":\"/icon-512.png\",\"sizes\":\"512x512\",\"type\":\"image/png\",\"purpose\":\"any\"}]}";
 void startAP() {
   WiFi.mode(WIFI_AP);
   WiFi.softAP(apSsid.c_str(), apPass.c_str());
@@ -295,6 +305,11 @@ void setup() {
   apSsid = String(AP_SSID_PREFIX) + suf;
   startAP();
   server.on("/", HTTP_GET, []() { server.send_P(200, "text/html; charset=utf-8", PAGE_HTML); });
+  server.on("/hero.jpg", HTTP_GET, []() { sendImg("image/jpeg", HERO_JPG, HERO_JPG_LEN); });
+  server.on("/logo.png", HTTP_GET, []() { sendImg("image/png", LOGO_PNG, LOGO_PNG_LEN); });
+  server.on("/icon-192.png", HTTP_GET, []() { sendImg("image/png", ICON192_PNG, ICON192_PNG_LEN); });
+  server.on("/icon-512.png", HTTP_GET, []() { sendImg("image/png", ICON512_PNG, ICON512_PNG_LEN); });
+  server.on("/manifest.json", HTTP_GET, []() { server.sendHeader("Cache-Control", "public, max-age=86400"); server.send_P(200, "application/manifest+json; charset=utf-8", MANIFEST); });
   server.on("/api/state", HTTP_GET, handleState);
   server.on("/api/set", HTTP_GET, handleSet);
   server.on("/api/time", HTTP_GET, handleTime);

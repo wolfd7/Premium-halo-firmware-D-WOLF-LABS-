@@ -6,7 +6,7 @@
 
 #define A_SPOKES 36
 #define A_RINGS  9
-#define A_COUNT  5
+#define A_COUNT  6
 
 struct Fc { float r, g, b; };
 typedef Fc Frame[A_SPOKES][A_RINGS];
@@ -87,16 +87,33 @@ static void animWheel(Frame f, float at) {
     }
   }
 }
-// ---- A3: six-colour bloom - slow crossfade with a radial ripple ----
-static void animBloom(Frame f, float at) {
-  float ph = at / 6.f;
-  int k = (int)floorf(ph);
-  float t = aSmooth(ph - k);
-  Fc a = flagColor(k, at * 0.1f), b = flagColor(k + 1, at * 0.1f);
-  Fc c = mixC(a, b, t);
+// ---- Golden Glow: slow gold breathing with a soft wave moving outward ----
+static void animGlow(Frame f, float at) {
+  const Fc gold = {255.f, 160.f, 10.f};
+  float breath = 0.55f + 0.45f * sinf(at * 1.05f);
   for (int r = 0; r < A_RINGS; r++) {
-    float m = 0.75f + 0.25f * sinf(r * 0.9f - at * 2.f);
-    for (int s = 0; s < A_SPOKES; s++) f[s][r] = scaleC(c, m);
+    float m = breath * (0.65f + 0.35f * sinf(at * 1.3f - r * 0.6f));
+    for (int s = 0; s < A_SPOKES; s++) f[s][r] = scaleC(gold, m);
+  }
+}
+// ---- Lotus Bloom: eight petals open outward, then close; colour changes every bloom ----
+static void animLotus(Frame f, float at) {
+  const float cyc = 9.f;
+  int n = (int)floorf(at / cyc);
+  float bloom = 0.5f - 0.5f * cosf(6.2831853f * (at - n * cyc) / cyc);
+  Fc col = flagColor(n, at * 0.1f);
+  float reach = bloom * (A_RINGS - 1 + 0.8f);
+  clearFrame(f);
+  for (int s = 0; s < A_SPOKES; s++) {
+    float ang = 10.f * s;
+    float d = fabsf(aPosMod(ang - 11.25f + 22.5f, 45.f) - 22.5f);   // distance to the nearest petal centre
+    for (int r = 0; r < A_RINGS; r++) {
+      float gate = aClamp(reach - r + 1.f);
+      float w = 6.f + 16.f * sinf(3.1415927f * (r + 0.5f) / A_RINGS);
+      float b = aClamp(1.f - d / w) * gate;
+      if (r < 2) b = fmaxf(b, 0.5f * bloom);
+      f[s][r] = scaleC(col, b);
+    }
   }
 }
 // ---- A4: flag rays - six sectors rotating clockwise with soft edges ----
@@ -109,12 +126,14 @@ static void animRays(Frame f, float at) {
     for (int r = 0; r < A_RINGS; r++) f[s][r] = c;
   }
 }
+// Order matches the app list: 0 Buddha Halo, 1 Golden Glow, 2 Spiral, 3 Six Rays, 4 Lotus Bloom, 5 Dharma Wheel
 static void renderAnim(int a, Frame f, float at) {
   switch (a) {
-    case 1: animSpiral(f, at); break;
-    case 2: animWheel(f, at); break;
-    case 3: animBloom(f, at); break;
-    case 4: animRays(f, at); break;
+    case 1: animGlow(f, at); break;
+    case 2: animSpiral(f, at); break;
+    case 3: animRays(f, at); break;
+    case 4: animLotus(f, at); break;
+    case 5: animWheel(f, at); break;
     default: animHalo(f, at); break;
   }
 }
